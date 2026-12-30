@@ -17,6 +17,18 @@ const flattenOusLocal = (nodes: any[], depth = 0): { dn: string; label: string }
         ...flattenOusLocal(n.children || [], depth + 1),
     ]);
 
+type Feedback = { message: string; failed: boolean } | null;
+
+function SaveStatus({ feedback, busy }: { feedback: Feedback; busy: boolean }) {
+    const { t } = useTranslation();
+    return (
+        <p role="status" aria-live="polite" aria-atomic="true"
+            className={`min-w-0 text-sm font-medium [overflow-wrap:anywhere] ${busy ? 'text-accent' : feedback?.failed ? 'text-red-700' : 'text-emerald-700'}`}>
+            {busy ? t('settings.saving') : feedback?.message}
+        </p>
+    );
+}
+
 export default function SettingsPage() {
     const { t } = useTranslation();
     const { showToast } = useToast();
@@ -24,8 +36,17 @@ export default function SettingsPage() {
     const isDomainAdmin = user?.groups?.includes('Domain Admins') ?? false;
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
-    const [error, setError] = useState('');
-    const [success, setSuccess] = useState('');
+    const [policyStatus, setPolicyStatus] = useState<Feedback>(null);
+    const [adminStatus, setAdminStatus] = useState<Feedback>(null);
+    const [opStatus, setOpStatus] = useState<Feedback>(null);
+    const [policyReady, setPolicyReady] = useState(false);
+    const [opReady, setOpReady] = useState(false);
+
+    const report = (setStatus: (value: Feedback) => void, message: string, failed = false) => {
+        setStatus({ message, failed });
+        showToast({ title: t(failed ? 'common.error' : 'common.success'), description: message,
+            variant: failed ? 'error' : 'success', duration: failed ? 8000 : 5000 });
+    };
     const [policy, setPolicy] = useState({
         complexity_enabled: true,
         store_plaintext: false,
@@ -40,8 +61,6 @@ export default function SettingsPage() {
 
     const [opLoading, setOpLoading] = useState(true);
     const [opSaving, setOpSaving] = useState(false);
-    const [opError, setOpError] = useState('');
-    const [opSuccess, setOpSuccess] = useState('');
     const [opProfile, setOpProfile] = useState<any>({
         can_manage_users: false,
         can_manage_groups: false,
@@ -55,6 +74,8 @@ export default function SettingsPage() {
     const [opSelectedShares, setOpSelectedShares] = useState<string[]>([]);
     const [opTree, setOpTree] = useState<OUNode[]>([]);
     const [adminOu, setAdminOu] = useState('');
+    const [shareGroupOu, setShareGroupOu] = useState('');
+    const [adminProfile, setAdminProfile] = useState<Record<string, unknown> | null>(null);
     const [adminSaving, setAdminSaving] = useState(false);
 
     useEffect(() => {
@@ -68,8 +89,9 @@ export default function SettingsPage() {
             setLoading(true);
             const data = await domainApi.getPasswordPolicy();
             setPolicy(data);
+            setPolicyReady(true);
         } catch (e: any) {
-            showToast({ title: 'Erro', description: e.message || 'Error loading settings', variant: 'error', duration: 7000 });
+            report(setPolicyStatus, e.message || t('common.error'), true);
         } finally {
             setLoading(false);
         }
@@ -77,14 +99,14 @@ export default function SettingsPage() {
 
     const handleSave = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (saving || !policyReady) return;
         setSaving(true);
-        setError('');
-        setSuccess('');
+        setPolicyStatus(null);
         try {
             await domainApi.updatePasswordPolicy(policy);
-            showToast({ title: t('common.success') || 'Sucesso', description: t('common.success') || 'Settings saved', variant: 'success' });
+            report(setPolicyStatus, t('settings.policySaved'));
         } catch (e: any) {
-            showToast({ title: 'Erro', description: e.message || 'Error saving settings', variant: 'error', duration: 7000 });
+            report(setPolicyStatus, e.message || t('common.error'), true);
         } finally {
             setSaving(false);
         }
@@ -102,8 +124,9 @@ export default function SettingsPage() {
             setOpSelectedShares(settings?.share_folders_grant || []);
             try { const sharesData = await sharesApi.list(); setOpShareList(sharesData.map((x: any) => x.name)); } catch {}
             setOpTree(tree || []);
+            setOpReady(true);
         } catch (e: any) {
-            showToast({ title: 'Erro', description: e.message || 'Error loading operator profile', variant: 'error', duration: 7000 });
+            report(setOpStatus, e.message || t('common.error'), true);
         } finally {
             setOpLoading(false);
         }
@@ -111,9 +134,9 @@ export default function SettingsPage() {
 
     const handleOpSave = async (e: React.FormEvent) => {
         e.preventDefault();
+        if (opSaving || !opReady) return;
         setOpSaving(true);
-        setOpError('');
-        setOpSuccess('');
+        setOpStatus(null);
         try {
             const payload = {
                 visible_groups_regex: opProfile.visible_groups_regex || '^.*$',
@@ -126,9 +149,9 @@ export default function SettingsPage() {
                 share_folders_grant: opSelectedShares
             };
             await rolesApi.updateSettings('Account Operators', payload);
-            showToast({ title: t('common.success') || 'Sucesso', description: (t as any)('settings.opSaved') || 'Operator profile saved.', variant: 'success' });
+            report(setOpStatus, t('settings.opSaved'));
         } catch (e: any) {
-            showToast({ title: 'Erro', description: e.message || 'Error saving operator profile', variant: 'error', duration: 7000 });
+            report(setOpStatus, e.message || t('common.error'), true);
         } finally {
             setOpSaving(false);
         }
@@ -137,17 +160,27 @@ export default function SettingsPage() {
     const loadAdminProfile = async () => {
         try {
             const st = await rolesApi.getSettings('Domain Admins');
+            setAdminProfile(st);
             setAdminOu(st?.default_create_ou || '');
-        } catch {};
+            setShareGroupOu(st?.default_share_group_ou || '');
+        } catch (e: any) {
+            report(setAdminStatus, e.message || t('common.error'), true);
+        }
     };
 
     const handleAdminSave = async () => {
+        if (!adminProfile || !isDomainAdmin || adminSaving) return;
+        setAdminStatus(null);
         setAdminSaving(true);
         try {
-            await rolesApi.updateSettings('Domain Admins', { default_create_ou: adminOu });
-            showToast({ title: t('common.success') || 'Sucesso', description: (t as any)('settings.defaultOuSaved') || 'OU padrão salva.', variant: 'success' });
+            await rolesApi.updateSettings('Domain Admins', {
+                ...adminProfile,
+                default_create_ou: adminOu,
+                default_share_group_ou: shareGroupOu,
+            });
+            report(setAdminStatus, t('settings.defaultOuSaved'));
         } catch (e: any) {
-            showToast({ title: 'Erro', description: e.message || 'Error saving default OU', variant: 'error', duration: 7000 });
+            report(setAdminStatus, e.message || t('common.error'), true);
         } finally {
             setAdminSaving(false);
         }
@@ -182,7 +215,8 @@ export default function SettingsPage() {
 
 
 
-            <form onSubmit={handleSave} className="bg-white rounded-2xl border border-border/40 shadow-card overflow-hidden">
+            <form onChangeCapture={() => setPolicyStatus(null)} aria-busy={saving} onSubmit={handleSave} className="bg-white rounded-2xl border border-border/40 shadow-card overflow-hidden">
+                <fieldset disabled={saving} className="min-w-0">
                 <div className="p-6 border-b border-border/20">
                     <div className="flex items-center gap-2.5 mb-1">
                         <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -269,44 +303,61 @@ export default function SettingsPage() {
                     </div>
                 </div>
 
-                <div className="px-6 py-4 bg-surface/20 border-t border-border/20 flex justify-end">
-                    <button type="submit" disabled={saving}
+                <div className="px-6 py-4 bg-surface/20 border-t border-border/20 flex flex-wrap items-center justify-between gap-3">
+                    <SaveStatus feedback={policyStatus} busy={saving} />
+                    <button type="submit" disabled={saving || !policyReady}
                         className="flex items-center gap-2 px-6 py-2.5 bg-accent text-white rounded-xl text-sm font-semibold hover:bg-accent-light active:scale-95 disabled:opacity-50 transition-all shadow-sm">
-                        <Save size={16} /> {saving ? t('common.loading') : t('common.save')}
+                        <Save size={16} /> {saving ? t('settings.saving') : t('common.save')}
                     </button>
                 </div>
+                </fieldset>
             </form>
 
 
 
-            <form onSubmit={(e) => { e.preventDefault(); handleAdminSave(); }} className="bg-white rounded-2xl border border-border/40 shadow-card overflow-hidden mt-8">
+            <form onChangeCapture={() => setAdminStatus(null)} aria-busy={adminSaving} onSubmit={(e) => { e.preventDefault(); handleAdminSave(); }} className="bg-white rounded-2xl border border-border/40 shadow-card overflow-hidden mt-8">
+                <fieldset disabled={adminSaving} className="min-w-0">
                 <div className="p-6 border-b border-border/20">
                     <div className="flex items-center gap-2.5 mb-1">
                         <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
                             <Users size={16} className="text-primary-dark" />
                         </div>
-                        <h2 className="text-lg font-semibold text-accent">{(t as any)('settings.defaultOuTitle') || 'OU padrão para novos usuários'}</h2>
+                        <h2 id="user-ou-title" className="text-lg font-semibold text-accent">{(t as any)('settings.defaultOuTitle') || 'OU padrão para novos usuários'}</h2>
                     </div>
                     <p className="text-xs text-accent/50">{(t as any)('settings.defaultOuSubtitle') || 'Define onde usuários criados sem OU explícita serão colocados (perfil Domain Admins).'}</p>
                 </div>
                 <div className="p-6">
-                    <select value={adminOu} onChange={(e) => setAdminOu(e.target.value)}
+                    <select aria-labelledby="user-ou-title" value={adminOu} onChange={(e) => setAdminOu(e.target.value)}
                         className="w-full px-3 py-2.5 border border-border/40 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 bg-white">
                         <option value="">{(t as any)('settings.defaultOuNone') || 'Sem padrão (pasta Users do domínio)'}</option>
                         {flattenOusLocal(opTree).map((o) => (
                             <option key={o.dn} value={o.dn}>{o.label}</option>
                         ))}
                     </select>
-                    <div className="flex justify-end mt-4">
-                        <button type="submit" disabled={adminSaving}
+                    <label htmlFor="share-group-ou" className="block mt-6 text-lg font-semibold text-accent">
+                        {t('settings.shareGroupOuTitle')}
+                    </label>
+                    <p className="mt-1 mb-3 text-xs text-accent/60">{t('settings.shareGroupOuHint')}</p>
+                    <select id="share-group-ou" value={shareGroupOu} onChange={(e) => setShareGroupOu(e.target.value)}
+                        className="w-full px-3 py-2.5 border border-border/40 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-primary/20 bg-white">
+                        <option value="">{(t as any)('settings.defaultOuNone') || 'Sem padrão (pasta Users do domínio)'}</option>
+                        {flattenOusLocal(opTree).map((o) => (
+                            <option key={o.dn} value={o.dn}>{o.label}</option>
+                        ))}
+                    </select>
+                    <div className="flex flex-wrap items-center justify-between gap-3 mt-4">
+                        <SaveStatus feedback={adminStatus} busy={adminSaving} />
+                        <button type="submit" disabled={adminSaving || !adminProfile || !isDomainAdmin}
                             className="flex items-center gap-2 px-6 py-2.5 bg-accent text-white rounded-xl text-sm font-semibold hover:bg-accent-light active:scale-95 disabled:opacity-50 transition-all shadow-sm">
-                            <Save size={16} /> {adminSaving ? t('common.loading') : ((t as any)('settings.defaultOuSave') || 'Salvar OU padrão')}
+                            <Save size={16} /> {adminSaving ? t('settings.saving') : ((t as any)('settings.defaultOuSave') || 'Salvar OU padrão')}
                         </button>
                     </div>
                 </div>
+                </fieldset>
             </form>
 
-            <form onSubmit={handleOpSave} className="bg-white rounded-2xl border border-border/40 shadow-card overflow-hidden mt-8">
+            <form onChangeCapture={() => setOpStatus(null)} aria-busy={opSaving} onSubmit={handleOpSave} className="bg-white rounded-2xl border border-border/40 shadow-card overflow-hidden mt-8">
+                <fieldset disabled={opSaving} className="min-w-0">
                 <div className="p-6 border-b border-border/20">
                     <div className="flex items-center gap-2.5 mb-1">
                         <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
@@ -376,7 +427,7 @@ export default function SettingsPage() {
                                 <OUCheckboxTree
                                     tree={opTree}
                                     selected={opSelectedOus}
-                                    onChange={setOpSelectedOus}
+                                    onChange={ous => { setOpStatus(null); setOpSelectedOus(ous); }}
                                 />
                                 <p className="text-xs text-accent/50">{(t as any)('settings.opVisibleOusHint') || 'Sem seleção, o operador visualiza todas as OUs.'}</p>
                             </>
@@ -410,12 +461,14 @@ export default function SettingsPage() {
                     </div>
                 </div>
 
-                <div className="px-6 py-4 bg-surface/20 border-t border-border/20 flex justify-end">
-                    <button type="submit" disabled={opSaving || opLoading}
+                <div className="px-6 py-4 bg-surface/20 border-t border-border/20 flex flex-wrap items-center justify-between gap-3">
+                    <SaveStatus feedback={opStatus} busy={opSaving} />
+                    <button type="submit" disabled={opSaving || opLoading || !opReady}
                         className="flex items-center gap-2 px-6 py-2.5 bg-accent text-white rounded-xl text-sm font-semibold hover:bg-accent-light active:scale-95 disabled:opacity-50 transition-all shadow-sm">
-                        <Save size={16} /> {opSaving ? t('common.loading') : (t as any)('settings.opSave') || 'Salvar perfil'}
+                        <Save size={16} /> {opSaving ? t('settings.saving') : (t as any)('settings.opSave') || 'Salvar perfil'}
                     </button>
                 </div>
+                </fieldset>
             </form>
         </div>
     );

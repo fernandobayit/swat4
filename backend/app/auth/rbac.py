@@ -6,6 +6,20 @@ from app.database import get_role_settings
 ADMIN_ROLE = "Domain Admins"
 OPERATOR_ROLE = "Account Operators"
 
+# Defaults alinhados com RoleSettingsSchema (app/models/schemas.py).
+# Perfil ausente ou flag omitida no SQLite nao deve negar por padrao.
+DEFAULT_OPERATOR_PERMISSIONS = {
+    "can_view_dns": True,
+    "can_manage_users": True,
+    "can_manage_groups": True,
+    "can_manage_shares": True,
+}
+
+
+def _operator_permissions() -> dict:
+    """Perfil do operador mesclado sobre os defaults do RoleSettingsSchema."""
+    return {**DEFAULT_OPERATOR_PERMISSIONS, **get_role_settings(OPERATOR_ROLE)}
+
 PERMISSION_FIELD_MAP = {
     "manage_users": "can_manage_users",
     "manage_groups": "can_manage_groups",
@@ -64,8 +78,8 @@ def require_permission(permission: str):
                     detail=f"Unknown permission: {permission}"
                 )
 
-            role_settings = get_role_settings(OPERATOR_ROLE)
-            allowed = role_settings.get(settings_field, False)
+            role_settings = _operator_permissions()
+            allowed = role_settings[settings_field]
 
             if not allowed:
                 raise HTTPException(
@@ -87,7 +101,7 @@ def can_manage_users(current_user: dict = Depends(get_current_user)):
     if ADMIN_ROLE in (current_user.get("groups") or []):
         return True
     if OPERATOR_ROLE in (current_user.get("groups") or []):
-        return get_role_settings(OPERATOR_ROLE).get("can_manage_users", False)
+        return _operator_permissions()["can_manage_users"]
     return False
 
 
@@ -96,7 +110,7 @@ def can_manage_groups(current_user: dict = Depends(get_current_user)):
     if ADMIN_ROLE in (current_user.get("groups") or []):
         return True
     if OPERATOR_ROLE in (current_user.get("groups") or []):
-        return get_role_settings(OPERATOR_ROLE).get("can_manage_groups", False)
+        return _operator_permissions()["can_manage_groups"]
     return False
 
 
@@ -105,7 +119,7 @@ def can_manage_shares(current_user: dict = Depends(get_current_user)):
     if ADMIN_ROLE in (current_user.get("groups") or []):
         return True
     if OPERATOR_ROLE in (current_user.get("groups") or []):
-        return get_role_settings(OPERATOR_ROLE).get("can_manage_shares", False)
+        return _operator_permissions()["can_manage_shares"]
     return False
 
 
@@ -114,7 +128,7 @@ def can_view_dns(current_user: dict = Depends(get_current_user)):
     if ADMIN_ROLE in (current_user.get("groups") or []):
         return True
     if OPERATOR_ROLE in (current_user.get("groups") or []):
-        return get_role_settings(OPERATOR_ROLE).get("can_view_dns", False)
+        return _operator_permissions()["can_view_dns"]
     return False
 
 

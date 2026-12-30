@@ -82,13 +82,13 @@ export const users = {
     list: (ou?: string) =>
         apiRequest<any[]>(`/users${ou ? `?ou=${encodeURIComponent(ou)}` : ''}`),
     get: (username: string) =>
-        apiRequest<any>(`/users/${username}`),
+        apiRequest<any>(`/users/${encodeURIComponent(username)}`),
     create: (data: any) =>
         apiRequest<any>('/users', { method: 'POST', body: data }),
     update: (username: string, data: any) =>
-        apiRequest<any>(`/users/${username}`, { method: 'PUT', body: data }),
+        apiRequest<any>(`/users/${encodeURIComponent(username)}`, { method: 'PUT', body: data }),
     delete: (username: string) =>
-        apiRequest<any>(`/users/${username}`, { method: 'DELETE' }),
+        apiRequest<any>(`/users/${encodeURIComponent(username)}`, { method: 'DELETE' }),
 };
 
 // ── Groups ───────────────────────────────────────
@@ -104,9 +104,9 @@ export const groups = {
     delete: (name: string) =>
         apiRequest<any>(`/groups/${name}`, { method: 'DELETE' }),
     addMembers: (name: string, members: string[]) =>
-        apiRequest<any>(`/groups/${name}/members`, { method: 'POST', body: { members } }),
+        apiRequest<any>(`/groups/${encodeURIComponent(name)}/members`, { method: 'POST', body: { members } }),
     removeMembers: (name: string, members: string[]) =>
-        apiRequest<any>(`/groups/${name}/members`, { method: 'DELETE', body: { members } }),
+        apiRequest<any>(`/groups/${encodeURIComponent(name)}/members`, { method: 'DELETE', body: { members } }),
 };
 
 

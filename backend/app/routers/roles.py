@@ -1,3 +1,6 @@
+import logging
+import sqlite3
+
 from fastapi import APIRouter, Depends, HTTPException
 from app.auth.rbac import require_role
 from app.auth.dependencies import get_current_user
@@ -35,7 +38,11 @@ async def update_role_settings_route(
     current_user: dict = Depends(require_role(["Domain Admins"]))
 ):
     """Update setting values for a given role."""
-    set_role_settings(role_name, settings.dict())
+    try:
+        set_role_settings(role_name, settings.dict())
+    except sqlite3.Error as exc:
+        logging.getLogger(__name__).exception("Failed to save profile %s", role_name)
+        raise HTTPException(status_code=500, detail="Não foi possível gravar o perfil no banco de dados.") from exc
     log_activity(
         current_user.get("username", "system"), 
         "UPDATE", 

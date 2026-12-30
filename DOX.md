@@ -217,7 +217,7 @@ O sistema de RBAC opera em **duas camadas**:
 
 **Camada 1 — Login Gate** (`check_group_membership`): Define quais grupos AD podem fazer login. Apenas membros de `Domain Admins` ou `Account Operators` podem autenticar.
 
-**Camada 2 — Permissões Granulares** (`require_permission`): Dentro do grupo `Account Operators`, as permissoes sao controladas por flags booleanas no banco SQLite (`role_settings`):
+**Camada 2 — Permissões Granulares** (`require_permission`): Dentro do grupo `Account Operators`, as permissoes sao controladas por flags booleanas no banco SQLite (`role_settings`). **Perfil ausente ou flag omitida usa os defaults do RoleSettingsSchema (todas habilitadas)**, mesclados via `DEFAULT_OPERATOR_PERMISSIONS` em `app/auth/rbac.py` — negação exige perfil salvo com flag `False` explícita:
 
 | Permissao | Campo no Banco | Efeito |
 |---|---|---|
@@ -237,10 +237,12 @@ O sistema de RBAC opera em **duas camadas**:
 **Implementacao no backend**:
 
 - `require_role(["Domain Admins", "Account Operators"])` — Verifica se o usuario pertence a um dos grupos permitidos
-- `require_permission("manage_users")` — Domain Admins sempre passam; Account Operators precisam ter `can_manage_users=True` no perfil
+- `require_permission("manage_users")` — Domain Admins sempre passam; Account Operators passam por default (`DEFAULT_OPERATOR_PERMISSIONS`), bloqueio apenas com `can_manage_users=False` salvo no perfil
 - `require_permission("manage_groups")` — Similar para grupos
 - `require_permission("manage_shares")` — Similar para compartilhamentos
 - `require_permission("view_dns")` — Similar para DNS (visualizacao)
+
+**OUs padrão (Configurações)**: o perfil `Domain Admins` guarda `default_create_ou` para usuários e `default_share_group_ou` para os dois grupos de segurança de novas subpastas. Sem seleção, os grupos vão para `CN=Users`. A alteração não move grupos existentes.
 
 **Implementacao no frontend**: Sidebar busca `/api/roles/Account%20Operators/settings` e filtra itens de menu baseado nas flags de permissao. Domain Admins veem tudo. As permissoes sao configuradas diretamente via API (`/api/roles/Account%20Operators/settings`), sem interface de edicao na pagina de Settings.
 
@@ -471,14 +473,14 @@ A sidebar (`src/components/sidebar.tsx`) controla visibilidade de itens de menu:
 |---|---|---|
 | Login | `src/app/login/page.tsx` | Formulario de login com selecao de idioma, toggle de visibilidade de senha |
 | Dashboard | `src/app/dashboard/page.tsx` | Cards de estatisticas (usuarios, grupos, shares) com RBAC, info do dominio |
-| Usuarios | `src/app/dashboard/users/page.tsx` | CRUD de usuarios + OU tree lateral + bulk import CSV + enable/disable/reset senha |
+| Usuarios | `src/app/dashboard/users/page.tsx` | CRUD de usuarios + edição de grupos de segurança diretos e visíveis (manage_groups; só envia diferenças ao salvar) + OU tree lateral + bulk import CSV + enable/disable/reset senha |
 | Grupos | `src/app/dashboard/groups/page.tsx` | CRUD de grupos + OU tree + gerenciamento de membros + bulk import CSV |
 | Compartilhamentos | `src/app/dashboard/shares/page.tsx` | CRUD de shares com formularios de criacao/edicao |
 | DNS | `src/app/dashboard/dns/page.tsx` | Listagem de zonas DNS com cards |
 | DNS Records | `src/app/dashboard/dns/[zoneName]/page.tsx` | CRUD de registros DNS (A, AAAA, CNAME, TXT, SRV, MX, PTR) |
 | Logs | `src/app/dashboard/logs/page.tsx` | Visualizador de logs com seletor de arquivo, busca, filtro de nivel, auto-refresh |
 | Atividades | `src/app/dashboard/activity/page.tsx` | Log de auditoria com icones por tipo de acao |
-| Configuracoes | `src/app/dashboard/settings/page.tsx` | Password policy + RBAC profile para Account Operators |
+| Configuracoes | `src/app/dashboard/settings/page.tsx` | Política de senhas, OUs padrão e perfil de operadores. Cada formulário confirma o resultado junto ao botão e por notificação. Falhas de gravação do perfil no SQLite retornam HTTP 500. |
 
 ### 5.8 Internacionalizacao
 

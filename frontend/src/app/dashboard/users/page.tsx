@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { useTranslation } from '@/lib/i18n';
 import { useToast } from '@/lib/toast';
 import { users as usersApi, bulk as bulkApi, ous as ousApi , roles as rolesApi } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { membershipRows, membershipChanges, type MembershipRow } from '@/lib/user-memberships';
 import { groups as groupsApi } from '@/lib/api';
 import OUTree from '@/components/ou-tree';
 import { Plus, Pencil, Trash2, Search, UserCheck, UserX, X, FileUp } from 'lucide-react';
@@ -109,6 +111,38 @@ export default function UsersPage() {
 
     const [editFormData, setEditFormData] = useState({ givenName: '', sn: '', displayName: '', password: '', changePasswordNextLogon: false });
 
+    const { user: actor } = useAuth();
+    const [memberships, setMemberships] = useState<MembershipRow[] | null>(null);
+    const [chosen, setChosen] = useState<Set<string>>(new Set());
+    const [membershipSearch, setMembershipSearch] = useState('');
+    const [membershipError, setMembershipError] = useState(false);
+    const [canEditGroups, setCanEditGroups] = useState(false);
+
+    useEffect(() => {
+        if (!editingUser) return;
+        let active = true;
+        const admin = actor?.groups.includes('Domain Admins');
+        const permission = admin ? Promise.resolve(true) : actor?.groups.includes('Account Operators')
+            ? rolesApi.getSettings('Account Operators').then(profile => profile.can_manage_groups === true).catch(() => false)
+            : Promise.resolve(false);
+        Promise.all([groupsApi.list(), usersApi.get(editingUser.username), permission])
+            .then(([groups, current, allowed]) => {
+                if (!active) return;
+                if (!Array.isArray(current.member_of) || current.dn.toLowerCase() !== editingUser.dn.toLowerCase()) {
+                    setMembershipError(true);
+                    return;
+                }
+                const rows = membershipRows(groups, current.member_of);
+                setMemberships(rows);
+                setChosen(new Set(rows.filter(row => row.member).map(row => row.dn)));
+                setCanEditGroups(allowed);
+            }).catch(() => { if (active) setMembershipError(true); });
+        return () => { active = false; };
+    }, [editingUser, actor]);
+
+    const visibleRows = (memberships || []).filter(row => (canEditGroups || row.member) &&
+        row.name.toLowerCase().includes(membershipSearch.trim().toLowerCase()));
+
     const openEditModal = (user: User) => {
         setEditFormData({
             givenName: user.given_name || '',
@@ -117,20 +151,42 @@ export default function UsersPage() {
             password: '',
             changePasswordNextLogon: false,
         });
+        setMemberships(null);
+        setMembershipSearch('');
+        setMembershipError(false);
+        setCanEditGroups(false);
+        setChosen(new Set());
         setEditingUser(user);
     };
 
     const handleUpdate = async () => {
-        if (!editingUser) return;
+        if (!editingUser || saving) return;
         setSaving(true); setError('');
         try {
             const data: any = {};
-            if (editFormData.givenName) data.givenName = editFormData.givenName;
-            if (editFormData.sn) data.sn = editFormData.sn;
-            if (editFormData.displayName) data.displayName = editFormData.displayName;
+            if (editFormData.givenName && editFormData.givenName !== editingUser.given_name) data.givenName = editFormData.givenName;
+            if (editFormData.sn && editFormData.sn !== editingUser.surname) data.sn = editFormData.sn;
+            if (editFormData.displayName && editFormData.displayName !== editingUser.display_name) data.displayName = editFormData.displayName;
             if (editFormData.password) data.password = editFormData.password;
             if (editFormData.changePasswordNextLogon) data.changePasswordNextLogon = true;
-            await usersApi.update(editingUser.username, data);
+            if (Object.keys(data).length) {
+                await usersApi.update(editingUser.username, data);
+                setEditFormData(prev => ({ ...prev, password: '', changePasswordNextLogon: false }));
+            }
+            if (canEditGroups && memberships) {
+                for (const row of membershipChanges(memberships, chosen)) {
+                    const apply = row.member ? groupsApi.removeMembers : groupsApi.addMembers;
+                    try {
+                        await apply(row.name, [editingUser.dn]);
+                    } catch (e: any) {
+                        await loadUsers(true);
+                        throw new Error(`${t('users.groupSaveError')} ${row.name}: ${e.message}`);
+                    }
+                    // Keep successful changes as the new baseline if a later request fails.
+                    setMemberships(prev => prev && prev.map(item => item.dn === row.dn
+                        ? { ...item, member: !row.member } : item));
+                }
+            }
             await loadUsers(true);
             setEditingUser(null);
         } catch (e: any) { showToast({ title: t('common.error') || 'Erro', description: e.message, variant: 'error', duration: 7000 }); }
@@ -360,13 +416,13 @@ export default function UsersPage() {
 
             {/* Edit Modal */}
             {editingUser && (
-                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center animate-fade-in" onClick={() => setEditingUser(null)}>
-                    <div className="bg-white rounded-2xl shadow-modal w-full max-w-lg p-6 animate-slide-up mx-4" onClick={(e) => e.stopPropagation()}>
+                <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center animate-fade-in" onClick={() => { if (!saving) setEditingUser(null); }}>
+                    <div className="bg-white rounded-2xl shadow-modal w-full max-w-lg max-h-[90dvh] overflow-y-auto p-6 animate-slide-up mx-4" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-between mb-5">
                             <h2 className="text-lg font-semibold text-accent">{t('common.edit')}: {editingUser.username}</h2>
-                            <button onClick={() => setEditingUser(null)} className="p-1.5 rounded-lg hover:bg-surface transition-smooth"><X size={18} /></button>
+                            <button onClick={() => { if (!saving) setEditingUser(null); }} className="p-1.5 rounded-lg hover:bg-surface transition-smooth"><X size={18} /></button>
                         </div>
-                        <div className="space-y-3">
+                        <fieldset disabled={saving} className="space-y-3 min-w-0">
                             <div className="grid grid-cols-2 gap-3">
                                 <div>
                                     <label className="block text-xs font-medium text-accent/60 mb-1">{t('users.firstName')}</label>
@@ -397,9 +453,35 @@ export default function UsersPage() {
                                     className="accent-[#0ABF16]" />
                                 <label htmlFor="changePwdNext" className="text-sm text-accent cursor-pointer select-none">{t('users.changePwdNext')}</label>
                             </div>
-                        </div>
+                            <section aria-labelledby="user-memberships" className="border-t border-border pt-3">
+                                <h3 id="user-memberships" className="text-sm font-semibold text-accent">
+                                    {t('users.addGroups')}{memberships && ` (${chosen.size})`}
+                                </h3>
+                                {membershipError ? <p role="alert" className="text-xs text-red-600">{t('users.groupLoadError')}</p>
+                                    : !memberships ? <p role="status">{t('common.loading')}</p> : <>
+                                        <p className="text-xs text-accent/60 mb-2">{t(canEditGroups ? 'users.groupHint' : 'users.groupReadOnly')}</p>
+                                        <input type="search" value={membershipSearch} onChange={e => setMembershipSearch(e.target.value)}
+                                            placeholder={t('groups.searchPlaceholder')} aria-label={t('groups.searchPlaceholder')}
+                                            className="w-full px-3 py-2 border border-border rounded-xl text-sm" />
+                                        <div className="mt-2 max-h-40 overflow-y-auto rounded-xl border border-border p-1">
+                                            {!visibleRows.length && <p className="p-2 text-sm text-accent/60">{t('users.noVisibleGroups')}</p>}
+                                            {visibleRows.map(row => (
+                                                <label key={row.dn} title={row.dn} className="flex items-center gap-2 p-2 text-sm rounded-lg hover:bg-surface break-all">
+                                                    <input type="checkbox" checked={chosen.has(row.dn)} disabled={!canEditGroups || row.ambiguous}
+                                                        onChange={e => {
+                                                            const next = new Set(chosen);
+                                                            if (e.target.checked) next.add(row.dn); else next.delete(row.dn);
+                                                            setChosen(next);
+                                                        }} className="accent-[#0ABF16]" />
+                                                    {row.ambiguous ? row.dn : row.name}
+                                                </label>
+                                            ))}
+                                        </div>
+                                    </>}
+                            </section>
+                        </fieldset>
                         <div className="flex gap-3 mt-6">
-                            <button onClick={() => setEditingUser(null)} className="flex-1 px-4 py-2.5 border border-border rounded-xl text-sm text-accent/60 hover:bg-surface transition-smooth">
+                            <button onClick={() => { if (!saving) setEditingUser(null); }} className="flex-1 px-4 py-2.5 border border-border rounded-xl text-sm text-accent/60 hover:bg-surface transition-smooth">
                                 {t('common.cancel')}
                             </button>
                             <button onClick={handleUpdate} disabled={saving}
