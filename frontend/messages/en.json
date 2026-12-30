@@ -1,5 +1,6 @@
 {
     "common": {
+        "notification": "Notification",
         "appName": "SWAT4",
         "appSubtitle": "Samba 4 Web Administration Tool",
         "loading": "Loading...",
@@ -83,6 +84,11 @@
         "ouDefaultProfile": "Profile default (Domain Admins)",
         "changePwdNext": "Change password at next logon",
         "createdIn": "Will be created in the",
+        "groupHint": "Visible direct security groups. Check to add or uncheck to remove on save.",
+        "groupReadOnly": "Visible direct security groups (read-only).",
+        "noVisibleGroups": "No visible groups found.",
+        "groupLoadError": "Could not load groups. Reopen the editor to retry.",
+        "groupSaveError": "Earlier changes may have been saved. Failed group:",
         "addGroups": "User groups"
     },
     "groups": {
@@ -163,15 +169,19 @@
         "opViewDns": "View DNS",
         "opVisibleOus": "Visible OUs",
         "opVisibleOusHint": "No selection = all OUs visible.",
+        "saving": "Saving…",
+        "policySaved": "Password policy saved.",
         "opSaved": "Operator profile saved.",
         "opSave": "Save profile",
         "opShareFoldersGrant": "Allowed subfolders (shares)",
         "opShareFoldersGrantHint": "Shares where the operator can create/delete level-1 subfolders.",
+        "shareGroupOuTitle": "Default OU for subfolder groups",
+        "shareGroupOuHint": "Read and write groups for new subfolders will be created in this OU. Existing groups will not be moved.",
         "defaultOuTitle": "Default OU for new users",
         "defaultOuSubtitle": "Defines where users created without explicit OU are placed (Domain Admins profile).",
         "defaultOuNone": "No default (domain Users folder)",
-        "defaultOuSave": "Save default OU",
-        "defaultOuSaved": "Default OU saved successfully."
+        "defaultOuSave": "Save default OUs",
+        "defaultOuSaved": "Default OUs saved."
     },
     "dns": {
         "title": "DNS Management",

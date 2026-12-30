@@ -258,7 +258,7 @@ def add_share_folder(share: str, folder: str, created_by: str) -> None:
     """Cria subpasta nivel 1 com grupos proprios (Acesso Escrita/Leitura {folder})."""
     from app.services.samba_tool import create_group, get_group_sid
     from app.database import add_share_folder_row as register_row
-    from app.database import list_share_folders
+    from app.database import get_role_settings, list_share_folders
     import time
 
     folder = (folder or "").strip().strip("\\").strip("/")
@@ -274,6 +274,9 @@ def add_share_folder(share: str, folder: str, created_by: str) -> None:
     if folder in existing:
         raise ValueError(f"Folder '{folder}' already registered in share '{share}'")
 
+    profile = get_role_settings("Domain Admins")
+    group_ou = (profile.get("default_share_group_ou") or "").strip()
+
     # Grupos da subpasta (nomes exatos conforme diretiva)
     write_group = f"Acesso Escrita {folder}"
     read_group = f"Acesso Leitura {folder}"
@@ -283,8 +286,10 @@ def add_share_folder(share: str, folder: str, created_by: str) -> None:
     )
     for group, desc in specs:
         try:
-            create_group(group, desc, "", "Security")
+            create_group(group, desc, group_ou, "Security")
         except Exception as e:
+            if group_ou:
+                raise
             logger.warning(f"Failed to create group {group}, might exist: {e}")
 
     # Pasta fisica no servidor SMB (o smbd que exporta o share)

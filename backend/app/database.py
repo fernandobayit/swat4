@@ -76,18 +76,17 @@ def get_role_settings(role_name: str) -> dict:
 
 def set_role_settings(role_name: str, settings_dict: dict):
     """Save settings for a specific role."""
+    conn = sqlite3.connect(DB_FILE, check_same_thread=False)
     try:
-        conn = sqlite3.connect(DB_FILE, check_same_thread=False)
-        cursor = conn.cursor()
-        cursor.execute(
-            "INSERT INTO role_settings (role_name, settings) VALUES (?, ?) ON CONFLICT(role_name) DO UPDATE SET settings=excluded.settings",
-            (role_name, json.dumps(settings_dict))
-        )
-        conn.commit()
+        with conn:
+            conn.execute(
+                "INSERT INTO role_settings (role_name, settings) VALUES (?, ?) "
+                "ON CONFLICT(role_name) DO UPDATE SET settings=excluded.settings",
+                (role_name, json.dumps(settings_dict)),
+            )
+    finally:
         conn.close()
-    except Exception as e:
-        import logging
-        logging.getLogger(__name__).error(f"Failed to save role settings: {e}")
+
 
 def add_share_folder_row(share: str, folder: str, created_by: str):
     """Registra subpasta criada em um compartilhamento."""

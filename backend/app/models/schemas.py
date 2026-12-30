@@ -242,6 +242,7 @@ class RoleSettingsSchema(BaseModel):
     visible_ous: List[str] = []
     share_folders_grant: List[str] = []
     default_create_ou: str = ""
+    default_share_group_ou: str = ""
 
 # Rebuild models for forward references
 OUNode.model_rebuild()

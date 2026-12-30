@@ -1,5 +1,6 @@
 {
     "common": {
+        "notification": "Notificación",
         "appName": "SWAT4",
         "appSubtitle": "Samba 4 Web Administration Tool",
         "loading": "Cargando...",
@@ -83,6 +84,11 @@
         "ouDefaultProfile": "Predeterminado del perfil (Domain Admins)",
         "changePwdNext": "Cambiar contraseña en el próximo inicio de sesión",
         "createdIn": "Se creará dentro de la",
+        "groupHint": "Grupos de seguridad directos y visibles. Marca para agregar o desmarca para quitar al guardar.",
+        "groupReadOnly": "Grupos de seguridad directos y visibles (solo lectura).",
+        "noVisibleGroups": "No se encontraron grupos visibles.",
+        "groupLoadError": "No se pudieron cargar los grupos. Vuelve a abrir el editor.",
+        "groupSaveError": "Los cambios anteriores pueden haberse guardado. Error en el grupo",
         "addGroups": "Grupos del usuario"
     },
     "groups": {
@@ -163,15 +169,19 @@
         "opViewDns": "Ver DNS",
         "opVisibleOus": "OUs visibles",
         "opVisibleOusHint": "Sin selección, el operador ve todas las OUs.",
+        "saving": "Guardando…",
+        "policySaved": "Política de contraseñas guardada.",
         "opSaved": "Perfil del operador guardado.",
         "opSave": "Guardar perfil",
         "opShareFoldersGrant": "Subcarpetas permitidas (compartir)",
         "opShareFoldersGrantHint": "Compartir donde el operador puede crear/eliminar subcarpetas de nivel 1.",
+        "shareGroupOuTitle": "OU predeterminada para grupos de subcarpetas",
+        "shareGroupOuHint": "Los grupos de lectura y escritura de las nuevas subcarpetas se crearán en esta OU. Los grupos existentes no se moverán.",
         "defaultOuTitle": "OU predeterminada para nuevos usuarios",
         "defaultOuSubtitle": "Define dónde se colocan los usuarios creados sin OU explícita (perfil Domain Admins).",
         "defaultOuNone": "Sin predeterminado (carpeta Users del dominio)",
-        "defaultOuSave": "Guardar OU predeterminada",
-        "defaultOuSaved": "OU predeterminada guardada con éxito."
+        "defaultOuSave": "Guardar OU predeterminadas",
+        "defaultOuSaved": "OU predeterminadas guardadas."
     },
     "dns": {
         "title": "Gestión de DNS",
